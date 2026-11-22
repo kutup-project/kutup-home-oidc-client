@@ -200,9 +200,12 @@ fn the_config_section_parses() {
            auto_create = false
            admin_group = ""
            allowed_groups = ["family"]
-           session_hours = 8"#,
+           session_hours = 8
+           ca_file = "/etc/ssl/private-ca.pem""#,
     )
     .unwrap();
     assert_eq!((full.admin_group.as_str(), full.session_secs()), ("", 8 * 3600));
+    assert_eq!(minimal.ca_file, None);
+    assert_eq!(full.ca_file.as_deref(), Some(std::path::Path::new("/etc/ssl/private-ca.pem")));
     assert!(toml::from_str::<OidcConfig>("issuer = \"https://accounts.example.com\"\nclient_id = \"x\"\nclient_secret_file = \"/x\"\nadmin_groups = \"a\"").is_err(), "unknown keys are errors");
 }

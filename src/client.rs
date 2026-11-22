@@ -105,6 +105,22 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
+/// An error with what caused it. `reqwest` says only "error sending request" on its own; the
+/// reason (a refused connection, a certificate from an unknown CA) is in the chain behind it.
+fn with_causes(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut cause = e.source();
+    while let Some(c) = cause {
+        let text = c.to_string();
+        if !out.contains(&text) {
+            out.push_str(": ");
+            out.push_str(&text);
+        }
+        cause = c.source();
+    }
+    out
+}
+
 fn random_b64(n: usize) -> String {
     let mut b = vec![0u8; n];
     getrandom::fill(&mut b).expect("the system's random number generator");
@@ -195,12 +211,22 @@ impl Oidc {
         if secret.is_empty() {
             return Err(Error::Config(format!("the client secret file {} is empty", cfg.client_secret_file.display())));
         }
-        let http = reqwest::Client::builder()
+        let mut http = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent(concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .map_err(|e| Error::Config(format!("HTTP client: {e}")))?;
+            .user_agent(concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION")));
+        // a provider behind a private CA: its certificates are trusted besides the built-in ones
+        if let Some(path) = &cfg.ca_file {
+            let pem = std::fs::read(path).map_err(|e| Error::Config(format!("reading ca_file {}: {e}", path.display())))?;
+            let certs = reqwest::Certificate::from_pem_bundle(&pem).map_err(|e| Error::Config(format!("ca_file {}: {}", path.display(), with_causes(&e))))?;
+            if certs.is_empty() {
+                return Err(Error::Config(format!("ca_file {} contains no PEM certificate", path.display())));
+            }
+            for c in certs {
+                http = http.add_root_certificate(c);
+            }
+        }
+        let http = http.build().map_err(|e| Error::Config(format!("HTTP client: {}", with_causes(&e))))?;
         let public_url = public_url.trim_end_matches('/');
         Ok(Oidc {
             redirect_uri: format!("{public_url}{CALLBACK_PATH}"),
@@ -229,8 +255,8 @@ impl Oidc {
 
     async fn fetch_metadata(&self) -> Result<Metadata, Error> {
         let get = async |url: &str, what: &str| -> Result<reqwest::Response, Error> {
-            let r = self.http.get(url).send().await.map_err(|e| Error::Provider(format!("{what}: {e}")))?;
-            r.error_for_status().map_err(|e| Error::Provider(format!("{what}: {e}")))
+            let r = self.http.get(url).send().await.map_err(|e| Error::Provider(format!("{what}: {}", with_causes(&e))))?;
+            r.error_for_status().map_err(|e| Error::Provider(format!("{what}: {}", with_causes(&e))))
         };
         let url = format!("{}/.well-known/openid-configuration", self.cfg.issuer());
         let d: Discovery = get(&url, "discovery document").await?.json().await.map_err(|e| Error::Provider(format!("discovery document: {e}")))?;
@@ -350,7 +376,7 @@ impl Oidc {
             .form(&[("grant_type", "authorization_code"), ("code", code), ("redirect_uri", &self.redirect_uri), ("code_verifier", &p.verifier)])
             .send()
             .await
-            .map_err(|e| Error::Provider(format!("token endpoint: {e}")))?;
+            .map_err(|e| Error::Provider(format!("token endpoint: {}", with_causes(&e))))?;
         let status = resp.status();
         let body: serde_json::Value = resp.json().await.unwrap_or_default();
         if !status.is_success() {
@@ -460,6 +486,7 @@ mod tests {
             admin_group: "admins".into(),
             allowed_groups: vec![],
             session_hours: 24,
+            ca_file: None,
         };
         let o = Oidc::new(cfg, "https://books.example.com/").unwrap();
         std::fs::remove_dir_all(&dir).ok();
@@ -501,6 +528,7 @@ mod tests {
             admin_group: "admins".into(),
             allowed_groups: vec![],
             session_hours: hours,
+            ca_file: None,
         };
         let err = |c: OidcConfig| Oidc::new(c, "https://books.example.com").err().map(|e| e.to_string()).expect("refused");
         assert!(err(cfg("https://accounts.example.com", "missing", 24)).contains("client secret"));

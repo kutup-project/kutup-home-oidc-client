@@ -20,6 +20,8 @@ the apps name the commit they are built with.
   the token endpoint with `client_secret_basic`.
 - Discovery (`/.well-known/openid-configuration`) and JWKS, cached for an hour and fetched
   again when a token names a key that is not among them (key rotation).
+- TLS to the provider with the built-in public CAs, plus the CA in `ca_file` for a provider
+  behind a private one.
 - ID token verification: ES256 signature, `iss`, `aud`, `exp` (60 s leeway), `nonce`, a
   non-empty `sub`. Other algorithms are refused.
 - A sign-in is bound to the browser that started it: the `state` is also set as a
@@ -51,7 +53,16 @@ auto_create = true          # create a local user at the first sign-in of an acc
 admin_group = "admins"      # members are admins, others are not, at every sign-in; "" = leave admin rights alone
 allowed_groups = []         # only members of one of these groups may sign in; empty = everyone
 session_hours = 24          # a session that began with this sign-in ends after this, used or not
+# ca_file = "/etc/app/provider-ca.pem"   # only for a provider whose certificate is from a private CA
 ```
+
+**The provider's certificate.** The provider is reached over HTTPS and its certificate is
+checked against the public CAs built into the program (the Mozilla list; the system's
+certificate store is not read). If the provider's certificate comes from a private CA, such as
+the internal CA of a reverse proxy (`tls internal` in Caddy), name that CA's certificate in
+`ca_file` (PEM, one or more certificates); it is then trusted as well. Without it every
+sign-in ends with `login_error=unavailable`, and the app's log says that the certificate was
+not accepted.
 
 At the provider, register for the client:
 
@@ -126,6 +137,8 @@ cargo test
 `tests/flow.rs` runs the whole flow against the fake provider: the happy path, a wrong state
 cookie, a replayed state, a wrong nonce, a wrong audience, an expired token, a wrong issuer,
 an unknown and a rotated signing key, a wrong client secret, and a provider that is not there.
+`tests/private_ca.rs` runs a TLS provider with a certificate from a private CA (the test
+certificates are in `tests/fixtures/tls`).
 
 To try a change in an app before it is pushed, point the app at the working copy with a
 `.cargo/config.toml` that is not committed:

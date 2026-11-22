@@ -47,6 +47,11 @@ pub struct OidcConfig {
     /// so that changes at the provider (groups, a disabled account) reach the app.
     #[serde(default = "default_session_hours")]
     pub session_hours: u32,
+    /// PEM file with the CA certificate(s) of a provider whose certificate comes from a private
+    /// CA (a reverse proxy's internal CA, for example). They are trusted in addition to the
+    /// public CAs that are built in; the system's certificate store is not read.
+    #[serde(default)]
+    pub ca_file: Option<PathBuf>,
 }
 
 impl OidcConfig {

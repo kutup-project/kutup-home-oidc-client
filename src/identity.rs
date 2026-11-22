@@ -149,6 +149,7 @@ mod tests {
             admin_group: admin_group.into(),
             allowed_groups: allowed.iter().map(|s| s.to_string()).collect(),
             session_hours: 24,
+            ca_file: None,
         }
     }
 
