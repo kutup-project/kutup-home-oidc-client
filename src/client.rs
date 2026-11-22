@@ -11,6 +11,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
+use crate::apps::{self, App, Apps};
 use crate::{Identity, OidcConfig};
 
 /// Path of the app's callback route; `<public url>/auth/kutup/callback` is the redirect URI to
@@ -25,6 +26,10 @@ const STATE_COOKIE_PATH: &str = "/auth/kutup";
 const PENDING: Duration = Duration::from_secs(600);
 /// Sign-ins in progress per client; the oldest of that client is dropped beyond this.
 const MAX_PENDING_PER_CLIENT: usize = 20;
+/// The app switcher never holds up a page for longer than this.
+const APPS_TIMEOUT: Duration = Duration::from_secs(3);
+/// Largest answer accepted from the apps endpoint.
+const APPS_MAX_BYTES: usize = 128 * 1024;
 /// Sign-ins in progress in total; the oldest is dropped beyond this.
 const MAX_PENDING: usize = 10_000;
 /// Discovery document and keys are fetched again after this (earlier when a token names a key
@@ -171,6 +176,8 @@ struct Discovery {
     token_endpoint: String,
     jwks_uri: String,
     end_session_endpoint: Option<String>,
+    /// kutup-home-accounts' own: where clients ask for the app switcher's list.
+    kutup_apps_endpoint: Option<String>,
 }
 
 struct Metadata {
@@ -197,6 +204,7 @@ pub struct Oidc {
     http: reqwest::Client,
     metadata: RwLock<Option<Metadata>>,
     pending: Mutex<HashMap<String, Pending>>,
+    apps: apps::Cache,
 }
 
 impl Oidc {
@@ -236,6 +244,7 @@ impl Oidc {
             http,
             metadata: RwLock::new(None),
             pending: Mutex::new(HashMap::new()),
+            apps: apps::Cache::default(),
         })
     }
 
@@ -367,12 +376,10 @@ impl Oidc {
     pub async fn finish(&self, code: &str, state: &str, cookie_state: Option<&str>) -> Result<Finished, Error> {
         let p = self.take(state, cookie_state)?;
         let (d, _) = self.metadata(false).await?;
-        let form_encoded = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
-        let basic = STANDARD.encode(format!("{}:{}", form_encoded(&self.cfg.client_id), form_encoded(&self.secret)));
         let resp = self
             .http
             .post(&d.token_endpoint)
-            .header(reqwest::header::AUTHORIZATION, format!("Basic {basic}"))
+            .header(reqwest::header::AUTHORIZATION, self.client_authorization())
             .form(&[("grant_type", "authorization_code"), ("code", code), ("redirect_uri", &self.redirect_uri), ("code_verifier", &p.verifier)])
             .send()
             .await
@@ -385,6 +392,8 @@ impl Oidc {
         }
         let id_token = body["id_token"].as_str().ok_or(Error::Exchange("the answer has no id_token".into()))?;
         let identity = self.verify(id_token, &p.nonce).await?;
+        // the provider knows more about this account now: do not show an older list
+        self.apps.forget(&identity.subject);
         Ok(Finished { identity, id_token: id_token.to_string(), next: p.next, link: p.link })
     }
 
@@ -433,6 +442,63 @@ impl Oidc {
             email_verified: v["email_verified"].as_bool().unwrap_or(false),
             groups: v["groups"].as_array().map(|a| a.iter().filter_map(|g| g.as_str().map(str::to_string)).collect()).unwrap_or_default(),
         })
+    }
+
+    /// `client_secret_basic` (RFC 6749 §2.3.1).
+    fn client_authorization(&self) -> String {
+        let form_encoded = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
+        format!("Basic {}", STANDARD.encode(format!("{}:{}", form_encoded(&self.cfg.client_id), form_encoded(&self.secret))))
+    }
+
+    /// The apps the account `subject` may open, for the app switcher: [`Apps`] is the body of an
+    /// app's `GET /api/apps`. The provider is asked with the app's client credentials, so this
+    /// works for as long as the app's own session lives.
+    ///
+    /// A list is cached for a minute; while the provider cannot answer, the last one serves for
+    /// up to 15 minutes. The list is empty when the provider has no such endpoint, and for an
+    /// account that has never signed in to this client. An error means: show no menu, and log it.
+    pub async fn apps(&self, subject: &str) -> Result<Apps, Error> {
+        let fetch = async {
+            tokio::time::timeout(APPS_TIMEOUT, self.fetch_apps(subject))
+                .await
+                .unwrap_or_else(|_| Err(Error::Provider(format!("apps: no answer within {} s", APPS_TIMEOUT.as_secs()))))
+        };
+        let apps = self.apps.get(subject, Instant::now(), fetch).await?;
+        Ok(Apps { current: self.cfg.client_id.clone(), apps })
+    }
+
+    async fn fetch_apps(&self, subject: &str) -> Result<Vec<App>, Error> {
+        let failed = |why: String| Error::Provider(format!("apps: {why}"));
+        let mut d = self.metadata(false).await?.0;
+        if d.kutup_apps_endpoint.is_none() {
+            // it may have been upgraded since its metadata was cached
+            d = self.metadata(true).await?.0;
+        }
+        let Some(endpoint) = d.kutup_apps_endpoint else { return Ok(Vec::new()) };
+        // the request carries the client secret: only to the provider itself
+        let origin = |u: &str| url::Url::parse(u).ok().map(|u| u.origin());
+        if origin(&endpoint) != origin(self.cfg.issuer()) {
+            return Err(failed(format!("the endpoint {endpoint} is not on the issuer's origin")));
+        }
+        let mut resp = self
+            .http
+            .post(&endpoint)
+            .header(reqwest::header::AUTHORIZATION, self.client_authorization())
+            .form(&[("sub", subject)])
+            .send()
+            .await
+            .map_err(|e| failed(with_causes(&e)))?;
+        if !resp.status().is_success() {
+            return Err(failed(format!("the provider answered {}", resp.status())));
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = resp.chunk().await.map_err(|e| failed(with_causes(&e)))? {
+            if body.len() + chunk.len() > APPS_MAX_BYTES {
+                return Err(failed("the answer is too large".into()));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        apps::parse(&body).ok_or_else(|| failed("the answer is not a list of apps".into()))
     }
 
     /// Where to send the browser when a user signs out of a session that began with this
@@ -496,6 +562,7 @@ mod tests {
             token_endpoint: "http://127.0.0.1:9/token".into(),
             jwks_uri: "http://127.0.0.1:9/jwks".into(),
             end_session_endpoint: end_session.map(str::to_string),
+            kutup_apps_endpoint: None,
         };
         *o.metadata.write().await = Some(Metadata { d, keys: HashMap::from([("k1".to_string(), *key(7).verifying_key())]), fetched: Instant::now() });
         o

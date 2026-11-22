@@ -35,6 +35,12 @@ the apps name the commit they are built with.
   (`""` leaves admin rights as the app has them).
 - Account linking by the stable subject only. A username never selects an existing local
   user. `SignInRefusal` and `LinkRefusal` carry the codes and messages all apps show.
+- App switcher: `apps(subject)` asks the provider, with the client's credentials, which apps the
+  account may open (`kutup_apps_endpoint` in the discovery document; kutup-home-accounts has
+  it). A list is cached for a minute and dropped when the account signs in. While the provider
+  cannot answer, the last list serves for up to 15 minutes. A provider without the endpoint
+  gives an empty list. What comes back is checked before it becomes links: http(s) only,
+  bounded, and an icon is a name, never an address.
 - RP-initiated logout: `end_session_url` builds the provider's sign-out URL with
   `id_token_hint`, `client_id` and `post_logout_redirect_uri`.
 
@@ -109,6 +115,7 @@ The public API:
 | `Oidc::new(cfg, public_url)` | reads the client secret; no request yet |
 | `Oidc::start(next, client, link)` | → `Started { url, state }` |
 | `Oidc::finish(code, state, cookie_state)` | → `Finished { identity, id_token, next, link }` |
+| `Oidc::apps(subject)` | → `Apps { current, apps: Vec<App> }`, the body of an app's `GET /api/apps` |
 | `Oidc::end_session_url(id_token)` | → the provider's sign-out URL, if it has one |
 | `Oidc::config()`, `redirect_uri()`, `post_logout_redirect_uri()` | what the client was built with |
 | `Identity` | `subject`, `username`, `name`, `email`, `email_verified`, `groups`; `allowed(cfg)`, `admin(cfg)`, `new_user(cfg, username_valid, username_taken)` |

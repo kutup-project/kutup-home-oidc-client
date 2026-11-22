@@ -209,3 +209,33 @@ fn the_config_section_parses() {
     assert_eq!(full.ca_file.as_deref(), Some(std::path::Path::new("/etc/ssl/private-ca.pem")));
     assert!(toml::from_str::<OidcConfig>("issuer = \"https://accounts.example.com\"\nclient_id = \"x\"\nclient_secret_file = \"/x\"\nadmin_groups = \"a\"").is_err(), "unknown keys are errors");
 }
+
+#[tokio::test]
+async fn apps_for_the_switcher() {
+    let (provider, oidc) = setup().await;
+    assert!(oidc.apps("sub-other").await.unwrap().apps.is_empty(), "a provider without the endpoint");
+
+    // the provider was upgraded; its discovery document is asked again
+    provider.set_apps("sub-alice", json!([{"id": "books", "name": "Books", "url": "https://books.example.com/", "kind": "oidc", "icon": "book"}]));
+    let got = oidc.apps("sub-alice").await.unwrap();
+    assert_eq!((got.current.as_str(), got.apps.len(), got.apps[0].icon.as_deref()), ("books", 1, Some("book")));
+    assert_eq!(oidc.apps("sub-alice").await.unwrap(), got);
+    assert_eq!(provider.apps_requests(), 1, "cached");
+
+    // signing in drops what was cached for that account
+    let (code, state, cookie) = to_callback(&provider, &oidc).await;
+    oidc.finish(&code, &state, Some(&cookie)).await.unwrap();
+    oidc.apps("sub-alice").await.unwrap();
+    assert_eq!(provider.apps_requests(), 2);
+
+    provider.set_apps("sub-broken", serde_json::Value::Null);
+    assert!(matches!(oidc.apps("sub-broken").await, Err(Error::Provider(_))));
+
+    let mut cfg = provider.config("books");
+    let wrong = std::env::temp_dir().join(format!("kutup-oidc-apps-secret-{}", std::process::id()));
+    std::fs::write(&wrong, "not the secret").unwrap();
+    cfg.client_secret_file = wrong.clone();
+    let intruder = Oidc::new(cfg, APP).unwrap();
+    std::fs::remove_file(&wrong).ok();
+    assert!(matches!(intruder.apps("sub-alice").await, Err(Error::Provider(_))), "client authentication");
+}

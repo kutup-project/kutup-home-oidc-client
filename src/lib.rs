@@ -13,6 +13,8 @@
 //! 3. The app finds its local user by [`Identity::subject`] and starts its own session. It keeps
 //!    [`Finished::id_token`] with that session, so that signing out can also end the session at
 //!    the provider ([`Oidc::end_session_url`]).
+//! 4. For the app switcher, the app serves [`Oidc::apps`] of the signed-in user's subject as
+//!    `GET /api/apps`.
 //!
 //! What the crate guarantees:
 //!
@@ -27,12 +29,14 @@
 //!
 //! The crate knows no web framework and no database: strings in, plain types out.
 
+mod apps;
 mod client;
 mod config;
 mod identity;
 #[cfg(feature = "test-util")]
 pub mod testing;
 
+pub use apps::{App, Apps};
 pub use client::{
     CALLBACK_PATH, Error, Finished, Link, Oidc, STATE_COOKIE, Started, clear_state_cookie, safe_next, state_cookie,
     state_from_cookies,

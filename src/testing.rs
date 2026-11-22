@@ -1,6 +1,6 @@
 //! A provider that runs inside the test process (feature `test-util`): discovery document, JWKS
-//! and a token endpoint that checks the client's secret, the redirect URI and PKCE and signs a
-//! real ES256 ID token. For the tests of this crate and of the apps; not for anything else.
+//! a token endpoint that checks the client's secret, the redirect URI and PKCE and signs a real
+//! ES256 ID token, and the apps endpoint. For the tests of this crate and of the apps; not for anything else.
 //!
 //! ```no_run
 //! # async fn demo() -> Result<(), kutup_home_oidc_client::Error> {
@@ -53,6 +53,9 @@ struct State {
     key: SigningKey,
     kid: String,
     keys_served: Vec<(String, SigningKey)>,
+    /// `None`: no apps endpoint.
+    apps: Option<HashMap<String, Value>>,
+    apps_requests: usize,
 }
 
 struct Inner {
@@ -101,6 +104,8 @@ impl FakeProvider {
                 keys_served: vec![("key-1".into(), key.clone())],
                 key,
                 kid: "key-1".into(),
+                apps: None,
+                apps_requests: 0,
             }),
         });
         let serving = inner.clone();
@@ -135,6 +140,17 @@ impl FakeProvider {
             session_hours: 24,
             ca_file: None,
         }
+    }
+
+    /// The provider has an apps endpoint from now on and answers `apps` (a JSON array) for
+    /// `subject`; `Value::Null` makes it answer something that is no list.
+    pub fn set_apps(&self, subject: &str, apps: Value) {
+        self.inner.state.lock().unwrap().apps.get_or_insert_default().insert(subject.into(), apps);
+    }
+
+    /// How often the apps endpoint was asked.
+    pub fn apps_requests(&self) -> usize {
+        self.inner.state.lock().unwrap().apps_requests
     }
 
     /// The account that signs in at the provider from now on.
@@ -250,16 +266,17 @@ async fn serve(mut stream: TcpStream, inner: &Inner) -> std::io::Result<()> {
     let (status, answer) = match (method, path) {
         ("GET", "/.well-known/openid-configuration") => {
             let b = &inner.issuer;
-            (
-                "200 OK",
-                json!({
-                    "issuer": b,
-                    "authorization_endpoint": format!("{b}/oauth2/authorize"),
-                    "token_endpoint": format!("{b}/oauth2/token"),
-                    "jwks_uri": format!("{b}/oauth2/jwks"),
-                    "end_session_endpoint": format!("{b}/oauth2/logout"),
-                }),
-            )
+            let mut document = json!({
+                "issuer": b,
+                "authorization_endpoint": format!("{b}/oauth2/authorize"),
+                "token_endpoint": format!("{b}/oauth2/token"),
+                "jwks_uri": format!("{b}/oauth2/jwks"),
+                "end_session_endpoint": format!("{b}/oauth2/logout"),
+            });
+            if inner.state.lock().unwrap().apps.is_some() {
+                document["kutup_apps_endpoint"] = json!(format!("{b}/oauth2/apps"));
+            }
+            ("200 OK", document)
         }
         ("GET", "/oauth2/jwks") => {
             let s = inner.state.lock().unwrap();
@@ -279,6 +296,7 @@ async fn serve(mut stream: TcpStream, inner: &Inner) -> std::io::Result<()> {
             Ok(v) => ("200 OK", v),
             Err((error, description)) => ("400 Bad Request", json!({"error": error, "error_description": description})),
         },
+        ("POST", "/oauth2/apps") => apps(inner, authorization.as_deref(), &body),
         _ => ("404 Not Found", json!({"error": "not_found"})),
     };
     let answer = serde_json::to_vec(&answer).expect("json");
@@ -286,6 +304,18 @@ async fn serve(mut stream: TcpStream, inner: &Inner) -> std::io::Result<()> {
     stream.write_all(head.as_bytes()).await?;
     stream.write_all(&answer).await?;
     stream.shutdown().await
+}
+
+fn apps(inner: &Inner, authorization: Option<&str>, body: &str) -> (&'static str, Value) {
+    let f: HashMap<String, String> = url::form_urlencoded::parse(body.as_bytes()).into_owned().collect();
+    let mut s = inner.state.lock().unwrap();
+    s.apps_requests += 1;
+    let basic = authorization.and_then(|a| a.strip_prefix("Basic ")).and_then(|b| STANDARD.decode(b).ok()).and_then(|b| String::from_utf8(b).ok());
+    if basic.as_deref().and_then(|b| b.split_once(':')).map(|(_, secret)| secret) != Some(CLIENT_SECRET) {
+        return ("401 Unauthorized", json!({"error": "invalid_client"}));
+    }
+    let of_subject = f.get("sub").and_then(|sub| s.apps.as_ref()?.get(sub)).cloned();
+    ("200 OK", json!({ "apps": of_subject.unwrap_or_else(|| json!([])) }))
 }
 
 fn token(inner: &Inner, authorization: Option<&str>, body: &str) -> Result<Value, (&'static str, &'static str)> {
