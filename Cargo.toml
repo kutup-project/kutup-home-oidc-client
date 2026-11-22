@@ -1,0 +1,29 @@
+[package]
+name = "kutup-home-oidc-client"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "OpenID Connect relying-party client shared by the Kutup Home apps: authorization code flow with PKCE, ES256 ID tokens, RP-initiated logout"
+license = "AGPL-3.0-only"
+repository = "https://github.com/kutupbt/kutup-home-oidc-client"
+publish = false
+
+[features]
+# A provider that runs inside the test process, for the tests of this crate and of the apps.
+test-util = ["tokio/net", "tokio/io-util", "tokio/rt", "p256/ecdsa"]
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.4"
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "alloc"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["sync"] }
+url = "2.5.9"
+
+[dev-dependencies]
+kutup-home-oidc-client = { path = ".", features = ["test-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+toml = "0.8"
