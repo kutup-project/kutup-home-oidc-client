@@ -1,5 +1,5 @@
 //! "Sign in with Kutup": the OpenID Connect client the Kutup Home apps share, for
-//! kutup-home-accounts or any other provider that signs ID tokens with ES256.
+//! kutup-home-account or any other provider that signs ID tokens with ES256.
 //!
 //! The flow, as an app uses it:
 //!

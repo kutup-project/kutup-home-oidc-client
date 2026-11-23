@@ -19,7 +19,7 @@ fn default_session_hours() -> u32 {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OidcConfig {
-    /// The provider, e.g. "https://accounts.example.com".
+    /// The provider, e.g. "https://account.example.com".
     pub issuer: String,
     pub client_id: String,
     /// File holding the client secret (a systemd credential is a good place).

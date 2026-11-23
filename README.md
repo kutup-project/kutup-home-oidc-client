@@ -4,7 +4,7 @@ The OpenID Connect client ("Sign in with Kutup") shared by the **Kutup Home** ap
 ([kutup-home-ai-chat](https://github.com/kutupbt/kutup-home-ai-chat),
 [kutup-home-ai-gateway](https://github.com/kutupbt/kutup-home-ai-gateway),
 [kutup-home-books](https://github.com/kutupbt/kutup-home-books)). It signs users in through
-[kutup-home-accounts](https://github.com/kutupbt/kutup-home-accounts) or any other OpenID
+[kutup-home-account](https://github.com/kutupbt/kutup-home-account) or any other OpenID
 Connect provider that signs ID tokens with ES256.
 
 It is a Rust library and not a program. It knows no web framework and no database: the app
@@ -36,7 +36,7 @@ the apps name the commit they are built with.
 - Account linking by the stable subject only. A username never selects an existing local
   user. `SignInRefusal` and `LinkRefusal` carry the codes and messages all apps show.
 - App switcher: `apps(subject)` asks the provider, with the client's credentials, which apps the
-  account may open (`kutup_apps_endpoint` in the discovery document; kutup-home-accounts has
+  account may open (`kutup_apps_endpoint` in the discovery document; kutup-home-account has
   it). A list is cached for a minute and dropped when the account signs in. While the provider
   cannot answer, the last list serves for up to 15 minutes. A provider without the endpoint
   gives an empty list. What comes back is checked before it becomes links: http(s) only,
@@ -50,7 +50,7 @@ The apps embed `OidcConfig` as the `[oidc]` section of their configuration file:
 
 ```toml
 [oidc]
-issuer = "https://accounts.example.com"                    # required
+issuer = "https://account.example.com"                    # required
 client_id = "books"                                         # required
 client_secret_file = "/etc/app/oidc-client-secret"          # required: file holding the client secret
 label = "Kutup Home"        # name on the sign-in button

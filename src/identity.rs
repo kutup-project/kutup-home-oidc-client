@@ -140,7 +140,7 @@ mod tests {
 
     fn cfg(admin_group: &str, auto_create: bool, allowed: &[&str]) -> OidcConfig {
         OidcConfig {
-            issuer: "https://accounts.example.com".into(),
+            issuer: "https://account.example.com".into(),
             client_id: "app".into(),
             client_secret_file: "/nonexistent".into(),
             label: "Kutup".into(),

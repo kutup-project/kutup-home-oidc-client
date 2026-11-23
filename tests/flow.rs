@@ -184,7 +184,7 @@ async fn a_provider_that_is_not_there() {
 #[test]
 fn the_config_section_parses() {
     let minimal: OidcConfig = toml::from_str(
-        r#"issuer = "https://accounts.example.com"
+        r#"issuer = "https://account.example.com"
            client_id = "books"
            client_secret_file = "/etc/app/oidc-client-secret""#,
     )
@@ -192,7 +192,7 @@ fn the_config_section_parses() {
     assert_eq!((minimal.label.as_str(), minimal.password_login, minimal.auto_create), ("Kutup Home", true, true));
     assert_eq!((minimal.admin_group.as_str(), minimal.allowed_groups.len(), minimal.session_hours), ("admins", 0, 24));
     let full: OidcConfig = toml::from_str(
-        r#"issuer = "https://accounts.example.com"
+        r#"issuer = "https://account.example.com"
            client_id = "books"
            client_secret_file = "/etc/app/oidc-client-secret"
            label = "Home"
@@ -207,7 +207,7 @@ fn the_config_section_parses() {
     assert_eq!((full.admin_group.as_str(), full.session_secs()), ("", 8 * 3600));
     assert_eq!(minimal.ca_file, None);
     assert_eq!(full.ca_file.as_deref(), Some(std::path::Path::new("/etc/ssl/private-ca.pem")));
-    assert!(toml::from_str::<OidcConfig>("issuer = \"https://accounts.example.com\"\nclient_id = \"x\"\nclient_secret_file = \"/x\"\nadmin_groups = \"a\"").is_err(), "unknown keys are errors");
+    assert!(toml::from_str::<OidcConfig>("issuer = \"https://account.example.com\"\nclient_id = \"x\"\nclient_secret_file = \"/x\"\nadmin_groups = \"a\"").is_err(), "unknown keys are errors");
 }
 
 #[tokio::test]

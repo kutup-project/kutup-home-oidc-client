@@ -88,12 +88,12 @@ async fn a_private_ca_is_trusted_only_when_ca_file_names_it() {
 async fn a_ca_file_that_cannot_be_used_is_a_configuration_error() {
     let secrets = FakeProvider::start().await;
     let missing = fixture("no-such-file.pem");
-    match Oidc::new(config(&secrets, "https://accounts.example.com", Some(missing.clone())), APP) {
+    match Oidc::new(config(&secrets, "https://account.example.com", Some(missing.clone())), APP) {
         Err(Error::Config(why)) => assert!(why.contains("ca_file") && why.contains("no-such-file.pem"), "{why}"),
         _ => panic!("a missing ca_file must be reported at start"),
     }
     // a PEM file without a certificate (here: a key)
-    match Oidc::new(config(&secrets, "https://accounts.example.com", Some(fixture("server.key"))), APP) {
+    match Oidc::new(config(&secrets, "https://account.example.com", Some(fixture("server.key"))), APP) {
         Err(Error::Config(why)) => assert!(why.contains("no PEM certificate"), "{why}"),
         _ => panic!("a ca_file without certificates must be reported at start"),
     }

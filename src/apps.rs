@@ -31,7 +31,7 @@ pub struct App {
     pub name: String,
     /// Absolute http(s) URL.
     pub url: String,
-    /// `oidc`, `gate` or `account` at kutup-home-accounts.
+    /// `oidc`, `gate` or `account` at kutup-home-account.
     pub kind: String,
     /// The name of a glyph, never an address.
     pub icon: Option<String>,

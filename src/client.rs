@@ -176,7 +176,7 @@ struct Discovery {
     token_endpoint: String,
     jwks_uri: String,
     end_session_endpoint: Option<String>,
-    /// kutup-home-accounts' own: where clients ask for the app switcher's list.
+    /// kutup-home-account' own: where clients ask for the app switcher's list.
     kutup_apps_endpoint: Option<String>,
 }
 
@@ -543,7 +543,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("s"), "secret\n").unwrap();
         let cfg = OidcConfig {
-            issuer: "https://accounts.example.com/".into(),
+            issuer: "https://account.example.com/".into(),
             client_id: "books".into(),
             client_secret_file: dir.join("s"),
             label: "Kutup".into(),
@@ -557,8 +557,8 @@ mod tests {
         let o = Oidc::new(cfg, "https://books.example.com/").unwrap();
         std::fs::remove_dir_all(&dir).ok();
         let d = Discovery {
-            issuer: "https://accounts.example.com".into(),
-            authorization_endpoint: "https://accounts.example.com/oauth2/authorize".into(),
+            issuer: "https://account.example.com".into(),
+            authorization_endpoint: "https://account.example.com/oauth2/authorize".into(),
             token_endpoint: "http://127.0.0.1:9/token".into(),
             jwks_uri: "http://127.0.0.1:9/jwks".into(),
             end_session_endpoint: end_session.map(str::to_string),
@@ -574,7 +574,7 @@ mod tests {
 
     fn good_claims() -> serde_json::Value {
         serde_json::json!({
-            "iss": "https://accounts.example.com", "aud": "books", "exp": unix_now() + 60, "nonce": "n", "sub": "u1",
+            "iss": "https://account.example.com", "aud": "books", "exp": unix_now() + 60, "nonce": "n", "sub": "u1",
             "preferred_username": "alice", "name": "Alice A.", "email": "alice@example.com", "email_verified": true, "groups": ["admins", "family"],
         })
     }
@@ -598,11 +598,11 @@ mod tests {
             ca_file: None,
         };
         let err = |c: OidcConfig| Oidc::new(c, "https://books.example.com").err().map(|e| e.to_string()).expect("refused");
-        assert!(err(cfg("https://accounts.example.com", "missing", 24)).contains("client secret"));
-        assert!(err(cfg("https://accounts.example.com", "empty", 24)).contains("empty"));
-        assert!(err(cfg("accounts.example.com", "s", 24)).contains("issuer"));
-        assert!(err(cfg("https://accounts.example.com", "s", 0)).contains("session_hours"));
-        let o = Oidc::new(cfg("https://accounts.example.com", "s", 12), "https://books.example.com/").unwrap();
+        assert!(err(cfg("https://account.example.com", "missing", 24)).contains("client secret"));
+        assert!(err(cfg("https://account.example.com", "empty", 24)).contains("empty"));
+        assert!(err(cfg("account.example.com", "s", 24)).contains("issuer"));
+        assert!(err(cfg("https://account.example.com", "s", 0)).contains("session_hours"));
+        let o = Oidc::new(cfg("https://account.example.com", "s", 12), "https://books.example.com/").unwrap();
         assert_eq!(o.redirect_uri(), "https://books.example.com/auth/kutup/callback");
         assert_eq!(o.post_logout_redirect_uri(), "https://books.example.com/");
         assert_eq!(o.config().session_secs(), 12 * 3600);
@@ -638,7 +638,7 @@ mod tests {
         assert!(refused(sign(&k, "k1", with("sub", "".into())), "n").await.contains("subject"));
         assert!(refused(sign(&key(8), "k1", good.clone()), "n").await.contains("signature"));
         // a token without claims the app does not need still identifies the account
-        let bare = serde_json::json!({"iss":"https://accounts.example.com","aud":"books","exp":unix_now()+60,"nonce":"n","sub":"u2"});
+        let bare = serde_json::json!({"iss":"https://account.example.com","aud":"books","exp":unix_now()+60,"nonce":"n","sub":"u2"});
         let who = o.verify(&sign(&k, "k1", bare), "n").await.unwrap();
         assert_eq!(who, Identity { subject: "u2".into(), ..Default::default() });
 
@@ -661,7 +661,7 @@ mod tests {
         let o = client("start", None).await;
         let s = o.start("/books/3", Some("192.0.2.1"), None).await.unwrap();
         let u = url::Url::parse(&s.url).unwrap();
-        assert!(s.url.starts_with("https://accounts.example.com/oauth2/authorize?"));
+        assert!(s.url.starts_with("https://account.example.com/oauth2/authorize?"));
         let q: HashMap<_, _> = u.query_pairs().into_owned().collect();
         assert_eq!(q["response_type"], "code");
         assert_eq!(q["client_id"], "books");
@@ -796,9 +796,9 @@ mod tests {
 
     #[tokio::test]
     async fn end_session_url_carries_the_hint() {
-        let o = client("logout", Some("https://accounts.example.com/oauth2/logout")).await;
+        let o = client("logout", Some("https://account.example.com/oauth2/logout")).await;
         let u = url::Url::parse(&o.end_session_url("h.c.s").await.unwrap()).unwrap();
-        assert_eq!(&u[..url::Position::AfterPath], "https://accounts.example.com/oauth2/logout");
+        assert_eq!(&u[..url::Position::AfterPath], "https://account.example.com/oauth2/logout");
         let q: Vec<_> = u.query_pairs().into_owned().collect();
         let expected = [("id_token_hint", "h.c.s"), ("client_id", "books"), ("post_logout_redirect_uri", "https://books.example.com/")];
         assert_eq!(q, expected.map(|(k, v)| (k.to_string(), v.to_string())));
