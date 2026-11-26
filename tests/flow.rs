@@ -239,3 +239,18 @@ async fn apps_for_the_switcher() {
     std::fs::remove_file(&wrong).ok();
     assert!(matches!(intruder.apps("sub-alice").await, Err(Error::Provider(_))), "client authentication");
 }
+
+#[tokio::test]
+async fn directory() {
+    let (provider, oidc) = setup().await;
+    assert_eq!(oidc.directory().await.unwrap(), None, "no endpoint");
+    provider.set_directory(json!({
+        "users": [{"sub": "sub-1", "username": "ali", "name": "Ali", "groups": ["family"]}, {"sub": ""}],
+        "groups": ["family"],
+    }));
+    let d = oidc.directory().await.unwrap().unwrap();
+    assert_eq!(d.users.len(), 1, "the broken entry is left out");
+    assert_eq!((d.users[0].sub.as_str(), d.users[0].groups.as_slice()), ("sub-1", &["family".to_string()][..]));
+    provider.set_directory(serde_json::Value::Null);
+    assert_eq!(oidc.directory().await.unwrap(), None, "not enabled for this client");
+}

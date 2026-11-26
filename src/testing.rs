@@ -56,6 +56,8 @@ struct State {
     /// `None`: no apps endpoint.
     apps: Option<HashMap<String, Value>>,
     apps_requests: usize,
+    /// `None`: no directory endpoint.
+    directory: Option<Value>,
 }
 
 struct Inner {
@@ -106,6 +108,7 @@ impl FakeProvider {
                 kid: "key-1".into(),
                 apps: None,
                 apps_requests: 0,
+                directory: None,
             }),
         });
         let serving = inner.clone();
@@ -146,6 +149,12 @@ impl FakeProvider {
     /// `subject`; `Value::Null` makes it answer something that is no list.
     pub fn set_apps(&self, subject: &str, apps: Value) {
         self.inner.state.lock().unwrap().apps.get_or_insert_default().insert(subject.into(), apps);
+    }
+
+    /// The provider has a directory endpoint from now on and answers `directory` (the whole
+    /// body, `{"users": [...], "groups": [...]}`); `Value::Null` makes it refuse with 403.
+    pub fn set_directory(&self, directory: Value) {
+        self.inner.state.lock().unwrap().directory = Some(directory);
     }
 
     /// How often the apps endpoint was asked.
@@ -276,6 +285,9 @@ async fn serve(mut stream: TcpStream, inner: &Inner) -> std::io::Result<()> {
             if inner.state.lock().unwrap().apps.is_some() {
                 document["kutup_apps_endpoint"] = json!(format!("{b}/oauth2/apps"));
             }
+            if inner.state.lock().unwrap().directory.is_some() {
+                document["kutup_directory_endpoint"] = json!(format!("{b}/oauth2/directory"));
+            }
             ("200 OK", document)
         }
         ("GET", "/oauth2/jwks") => {
@@ -297,6 +309,14 @@ async fn serve(mut stream: TcpStream, inner: &Inner) -> std::io::Result<()> {
             Err((error, description)) => ("400 Bad Request", json!({"error": error, "error_description": description})),
         },
         ("POST", "/oauth2/apps") => apps(inner, authorization.as_deref(), &body),
+        ("POST", "/oauth2/directory") => {
+            let basic = authorization.as_deref().and_then(|a| a.strip_prefix("Basic ")).and_then(|b| STANDARD.decode(b).ok()).and_then(|b| String::from_utf8(b).ok());
+            match inner.state.lock().unwrap().directory.clone() {
+                _ if basic.as_deref().and_then(|b| b.split_once(':')).map(|(_, secret)| secret) != Some(CLIENT_SECRET) => ("401 Unauthorized", json!({"error": "invalid_client"})),
+                Some(Value::Null) | None => ("403 Forbidden", json!({"error": "unauthorized_client"})),
+                Some(d) => ("200 OK", d),
+            }
+        }
         _ => ("404 Not Found", json!({"error": "not_found"})),
     };
     let answer = serde_json::to_vec(&answer).expect("json");

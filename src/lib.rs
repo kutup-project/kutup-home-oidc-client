@@ -32,6 +32,7 @@
 mod apps;
 mod client;
 mod config;
+mod directory;
 mod identity;
 #[cfg(feature = "test-util")]
 pub mod testing;
@@ -42,4 +43,5 @@ pub use client::{
     state_from_cookies,
 };
 pub use config::OidcConfig;
+pub use directory::{Directory, Person};
 pub use identity::{Identity, LinkRefusal, NewUser, SignInRefusal};

@@ -11,6 +11,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
+use crate::directory::Directory;
 use crate::apps::{self, App, Apps};
 use crate::{Identity, OidcConfig};
 
@@ -30,6 +31,8 @@ const MAX_PENDING_PER_CLIENT: usize = 20;
 const APPS_TIMEOUT: Duration = Duration::from_secs(3);
 /// Largest answer accepted from the apps endpoint.
 const APPS_MAX_BYTES: usize = 128 * 1024;
+const DIRECTORY_TIMEOUT: Duration = Duration::from_secs(10);
+const DIRECTORY_MAX_BYTES: usize = 8 * 1024 * 1024;
 /// Sign-ins in progress in total; the oldest is dropped beyond this.
 const MAX_PENDING: usize = 10_000;
 /// Discovery document and keys are fetched again after this (earlier when a token names a key
@@ -178,6 +181,8 @@ struct Discovery {
     end_session_endpoint: Option<String>,
     /// kutup-home-account' own: where clients ask for the app switcher's list.
     kutup_apps_endpoint: Option<String>,
+    /// kutup-home-account's own: the people and groups who may use the client.
+    kutup_directory_endpoint: Option<String>,
 }
 
 struct Metadata {
@@ -501,6 +506,42 @@ impl Oidc {
         apps::parse(&body).ok_or_else(|| failed("the answer is not a list of apps".into()))
     }
 
+    /// The people who may use this app, and their groups, as the provider lists them for it
+    /// (`kutup_directory_endpoint`, which the provider enables per client). For sharing with
+    /// someone who has not signed in yet, and for noticing who was disabled or removed: a
+    /// subject that is no longer listed has lost access.
+    ///
+    /// `Ok(None)`: the provider has no directory, or not for this client (403). Not cached: an
+    /// app asks every few minutes. An entry that is not as described is left out.
+    pub async fn directory(&self) -> Result<Option<Directory>, Error> {
+        let failed = |why: String| Error::Provider(format!("directory: {why}"));
+        let mut d = self.metadata(false).await?.0;
+        if d.kutup_directory_endpoint.is_none() {
+            d = self.metadata(true).await?.0;
+        }
+        let Some(endpoint) = d.kutup_directory_endpoint else { return Ok(None) };
+        let origin = |u: &str| url::Url::parse(u).ok().map(|u| u.origin());
+        if origin(&endpoint) != origin(self.cfg.issuer()) {
+            return Err(failed(format!("the endpoint {endpoint} is not on the issuer's origin")));
+        }
+        let request = self.http.post(&endpoint).header(reqwest::header::AUTHORIZATION, self.client_authorization()).form::<[(&str, &str)]>(&[]).send();
+        let mut resp = tokio::time::timeout(DIRECTORY_TIMEOUT, request).await.map_err(|_| failed("no answer".into()))?.map_err(|e| failed(with_causes(&e)))?;
+        if resp.status() == reqwest::StatusCode::FORBIDDEN {
+            return Ok(None);
+        }
+        if !resp.status().is_success() {
+            return Err(failed(format!("the provider answered {}", resp.status())));
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = resp.chunk().await.map_err(|e| failed(with_causes(&e)))? {
+            if body.len() + chunk.len() > DIRECTORY_MAX_BYTES {
+                return Err(failed("the answer is too large".into()));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        crate::directory::parse(&body).map(Some).ok_or_else(|| failed("the answer is not a directory".into()))
+    }
+
     /// Where to send the browser when a user signs out of a session that began with this
     /// sign-in, so that the provider's session ends too (RP-initiated logout). `id_token` is
     /// [`Finished::id_token`] of that session: the provider takes it as `id_token_hint`, the
@@ -563,6 +604,7 @@ mod tests {
             jwks_uri: "http://127.0.0.1:9/jwks".into(),
             end_session_endpoint: end_session.map(str::to_string),
             kutup_apps_endpoint: None,
+            kutup_directory_endpoint: None,
         };
         *o.metadata.write().await = Some(Metadata { d, keys: HashMap::from([("k1".to_string(), *key(7).verifying_key())]), fetched: Instant::now() });
         o
