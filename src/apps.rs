@@ -22,6 +22,9 @@ const MAX_SUBJECTS: usize = 10_000;
 const MAX_APPS: usize = 100;
 const MAX_TEXT: usize = 200;
 const MAX_URL: usize = 2048;
+/// A glyph's limits, as kutup-home-account keeps them.
+const MAX_PATHS: usize = 32;
+const MAX_PATH_LEN: usize = 4096;
 
 /// One entry of the app switcher.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +38,35 @@ pub struct App {
     pub kind: String,
     /// The name of a glyph, never an address.
     pub icon: Option<String>,
+    /// The glyph itself, for the app to draw (kutup-home-account sends it since `drive` came).
+    #[serde(default, deserialize_with = "glyph_or_none")]
+    pub glyph: Option<Glyph>,
+}
+
+/// A glyph that is not one leaves the entry without a glyph (its name and letter still show).
+fn glyph_or_none<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Glyph>, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).ok())
+}
+
+/// A glyph of the app switcher: SVG path data on a 24x24 grid, drawn with a 2px round stroke in
+/// the text colour; `fill` paths are filled too. Only path data passes [`parse`], so what an app
+/// draws from it is shapes and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Glyph {
+    #[serde(default)]
+    pub stroke: Vec<String>,
+    #[serde(default)]
+    pub fill: Vec<String>,
+}
+
+impl Glyph {
+    fn is_safe(&self) -> bool {
+        let count = self.stroke.len() + self.fill.len();
+        let path = |d: &String| {
+            !d.trim().is_empty() && d.len() <= MAX_PATH_LEN && d.chars().all(|c| c.is_ascii_digit() || "MmLlHhVvCcSsQqTtAaZz .,eE+-".contains(c))
+        };
+        (1..=MAX_PATHS).contains(&count) && self.stroke.iter().chain(&self.fill).all(path)
+    }
 }
 
 /// What an app serves to its own frontend as `GET /api/apps`. The default is "no menu".
@@ -62,6 +94,7 @@ pub(crate) fn parse(body: &[u8]) -> Option<Vec<App>> {
         .filter(|a| url::Url::parse(&a.url).is_ok_and(|u| matches!(u.scheme(), "https" | "http")))
         .map(|mut a| {
             a.icon = a.icon.filter(|i| name_of(i));
+            a.glyph = a.glyph.filter(Glyph::is_safe);
             a
         })
         .take(MAX_APPS)
@@ -138,7 +171,7 @@ mod tests {
     use super::*;
 
     fn app(id: &str) -> App {
-        App { id: id.into(), name: id.into(), url: format!("https://{id}.example.com/"), kind: "oidc".into(), icon: None }
+        App { id: id.into(), name: id.into(), url: format!("https://{id}.example.com/"), kind: "oidc".into(), icon: None, glyph: None }
     }
 
     async fn good(id: &str) -> Result<Vec<App>, Error> {
@@ -209,6 +242,20 @@ mod tests {
         let list = parse(body.to_string().as_bytes()).unwrap();
         assert_eq!(list.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["ok", "icon"]);
         assert_eq!(list[1].icon, None);
+        assert_eq!(parse(b"<html>"), None);
+
+        let with = |glyph: serde_json::Value| {
+            let body = serde_json::json!({"apps": [{"id": "d", "name": "D", "url": "https://d.example.com/", "kind": "oidc", "icon": "drive", "glyph": glyph}]});
+            parse(body.to_string().as_bytes()).unwrap().remove(0).glyph
+        };
+        let drive = serde_json::json!({"stroke": ["M10 16h.01", "M2.2 11.5a2 2 0 0 0-.2.9V18"], "fill": ["M1e-3 2E+2l.5-.5z"]});
+        assert_eq!(with(drive.clone()), serde_json::from_value(drive).ok(), "path data passes");
+        assert_eq!(with(serde_json::json!({"stroke": ["\"/><script>"]})), None, "markup does not");
+        assert_eq!(with(serde_json::json!({"stroke": ["M1 1"], "fill": ["url(#x)"]})), None);
+        assert_eq!(with(serde_json::json!({"stroke": []})), None, "an empty glyph");
+        assert_eq!(with(serde_json::json!({"stroke": vec!["M1 1"; MAX_PATHS + 1]})), None);
+        assert_eq!(with(serde_json::json!({"stroke": ["M1 1".repeat(MAX_PATH_LEN)]})), None);
+        assert_eq!(with(serde_json::json!("https://evil.example/i.svg")), None, "not a glyph: the entry keeps its name, no glyph");
         assert_eq!(parse(b"<html>"), None);
         let many: Vec<App> = (0..MAX_APPS + 5).map(|i| app(&i.to_string())).collect();
         assert_eq!(parse(serde_json::json!({"apps": many}).to_string().as_bytes()).unwrap().len(), MAX_APPS);

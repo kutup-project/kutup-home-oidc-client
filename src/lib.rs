@@ -36,7 +36,7 @@ mod identity;
 #[cfg(feature = "test-util")]
 pub mod testing;
 
-pub use apps::{App, Apps};
+pub use apps::{App, Apps, Glyph};
 pub use client::{
     CALLBACK_PATH, Error, Finished, Link, Oidc, STATE_COOKIE, Started, clear_state_cookie, safe_next, state_cookie,
     state_from_cookies,
