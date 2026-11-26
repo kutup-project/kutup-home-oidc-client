@@ -1,4 +1,16 @@
+<div align="center">
+
+<img src="docs/kutup-mark.svg" alt="Kutup Home" width="96" />
+
 # kutup-home-oidc-client
+
+**The OpenID Connect client behind “Sign in with Kutup” in the Kutup Home apps.**
+
+![Rust](https://img.shields.io/badge/Rust-1.88-000000?logo=rust) ![License](https://img.shields.io/badge/License-AGPL--3.0--only-green)
+
+</div>
+
+---
 
 The OpenID Connect client ("Sign in with Kutup") shared by the **Kutup Home** apps
 ([kutup-home-ai-chat](https://github.com/kutupbt/kutup-home-ai-chat),
@@ -11,8 +23,8 @@ It is a Rust library and not a program. It knows no web framework and no databas
 hands it strings from the request and gets plain types back. The apps keep only their own
 part: the routes, the mapping of an identity to a local user, and their session.
 
-**Status:** early (0.1.x), used by the three apps above. The API may change between commits;
-the apps name the commit they are built with.
+> **Status:** early (0.1.x), used by the three apps above. The API may change between commits;
+> the apps name the commit they are built with.
 
 ## What it does
 
@@ -64,8 +76,8 @@ session_hours = 24          # a session that began with this sign-in ends after 
 
 **The provider's certificate.** The provider is reached over HTTPS and its certificate is
 checked against the public CAs built into the program (the Mozilla list; the system's
-certificate store is not read). If the provider's certificate comes from a private CA, such as
-the internal CA of a reverse proxy (`tls internal` in Caddy), name that CA's certificate in
+certificate store is not read). If the provider's certificate comes from a private CA (for example one you run for a home
+network), name that CA's certificate in
 `ca_file` (PEM, one or more certificates); it is then trusted as well. Without it every
 sign-in ends with `login_error=unavailable`, and the app's log says that the certificate was
 not accepted.
@@ -159,4 +171,4 @@ kutup-home-oidc-client = { path = "../kutup-home-oidc-client" }
 
 **AGPL-3.0-only** — Copyright (c) 2026 Alperen Albayrak. See [LICENSE](LICENSE).
 
-The Kutup name and logo are not granted by the AGPL; see [TRADEMARK.md](https://github.com/kutupbt/kutup/blob/main/TRADEMARK.md) in the main repository.
+The Kutup names and the three-diamond mark are not granted by the AGPL; see [TRADEMARK.md](TRADEMARK.md).
