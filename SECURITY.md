@@ -4,7 +4,7 @@
 
 Please report security problems privately through GitHub's private vulnerability reporting:
 open the repository's **Security** tab and choose **Report a vulnerability**
-(<https://github.com/kutupbt/kutup-home-oidc-client/security/advisories/new>).
+(<https://github.com/kutup-project/kutup-home-oidc-client/security/advisories/new>).
 
 Do not open a public issue or pull request for a vulnerability, and do not send it by e-mail.
 

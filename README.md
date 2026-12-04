@@ -13,10 +13,10 @@
 ---
 
 The OpenID Connect client ("Sign in with Kutup") shared by the **Kutup Home** apps
-([kutup-home-ai-chat](https://github.com/kutupbt/kutup-home-ai-chat),
-[kutup-home-ai-gateway](https://github.com/kutupbt/kutup-home-ai-gateway),
-[kutup-home-books](https://github.com/kutupbt/kutup-home-books)). It signs users in through
-[kutup-home-account](https://github.com/kutupbt/kutup-home-account) or any other OpenID
+([kutup-home-ai-chat](https://github.com/kutup-project/kutup-home-ai-chat),
+[kutup-home-ai-gateway](https://github.com/kutup-project/kutup-home-ai-gateway),
+[kutup-home-books](https://github.com/kutup-project/kutup-home-books)). It signs users in through
+[kutup-home-account](https://github.com/kutup-project/kutup-home-account) or any other OpenID
 Connect provider that signs ID tokens with ES256.
 
 It is a Rust library and not a program. It knows no web framework and no database: the app
@@ -91,7 +91,7 @@ At the provider, register for the client:
 
 ```toml
 [dependencies]
-kutup-home-oidc-client = { git = "https://github.com/kutupbt/kutup-home-oidc-client", rev = "<commit>" }
+kutup-home-oidc-client = { git = "https://github.com/kutup-project/kutup-home-oidc-client", rev = "<commit>" }
 ```
 
 ```rust
@@ -142,7 +142,7 @@ ES256 ID tokens). The apps use it in their own tests:
 
 ```toml
 [dev-dependencies]
-kutup-home-oidc-client = { git = "https://github.com/kutupbt/kutup-home-oidc-client", rev = "<commit>", features = ["test-util"] }
+kutup-home-oidc-client = { git = "https://github.com/kutup-project/kutup-home-oidc-client", rev = "<commit>", features = ["test-util"] }
 ```
 
 ## Development
@@ -163,7 +163,7 @@ To try a change in an app before it is pushed, point the app at the working copy
 `.cargo/config.toml` that is not committed:
 
 ```toml
-[patch."https://github.com/kutupbt/kutup-home-oidc-client"]
+[patch."https://github.com/kutup-project/kutup-home-oidc-client"]
 kutup-home-oidc-client = { path = "../kutup-home-oidc-client" }
 ```
 

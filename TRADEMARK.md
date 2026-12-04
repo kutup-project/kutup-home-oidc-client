@@ -1,7 +1,7 @@
 # Trademarks
 
 This repository is part of **Kutup Home**, a set of self-hosted apps by the author of
-[Kutup](https://github.com/kutupbt/kutup). The AGPL-3.0 license covers the **code** in this
+[Kutup](https://github.com/kutup-project/kutup). The AGPL-3.0 license covers the **code** in this
 repository. It does not grant any right to the **Kutup marks**:
 
 - the names **"Kutup"**, **"Kutup Home"** and **"kutupbulut"**, in any capitalization or
@@ -11,7 +11,7 @@ repository. It does not grant any right to the **Kutup marks**:
 - any wordmark or composite mark that combines the name with the three-diamond mark.
 
 These marks are governed by Kutup's trademark policy,
-[TRADEMARK.md in the Kutup repository](https://github.com/kutupbt/kutup/blob/main/TRADEMARK.md),
+[TRADEMARK.md in the Kutup repository](https://github.com/kutup-project/kutup/blob/main/TRADEMARK.md),
 which applies here unchanged. In short:
 
 - **Fine without asking:** running this software, unmodified or modified, for yourself, your

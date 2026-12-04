@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.88"
 description = "OpenID Connect relying-party client shared by the Kutup Home apps: authorization code flow with PKCE, ES256 ID tokens, RP-initiated logout"
 license = "AGPL-3.0-only"
-repository = "https://github.com/kutupbt/kutup-home-oidc-client"
+repository = "https://github.com/kutup-project/kutup-home-oidc-client"
 publish = false
 
 [features]
